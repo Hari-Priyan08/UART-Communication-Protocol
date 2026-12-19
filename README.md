@@ -1,51 +1,54 @@
-# UART Communication Protocol
+# UART on FPGA · Verilog loopback
 
-UART Transmitter and Receiver implementation in Verilog HDL using Xilinx Vivado.
+**Arty S7-50 project** &nbsp; / &nbsp; Vivado 2018.2 &nbsp; / &nbsp; 8 data bits · no parity · 1 stop bit
 
-## Project Structure
+What happens between a parallel write and a received byte? This design serializes the input, feeds the TX signal straight back into the receiver and raises `rdy` when the byte is available.
 
-rtl/
-- baudrate_gen.v
-- transmitter_tx.v
-- receiver_rx.v
-- uart_top.v
+[Run the byte sweep](#verify-all-256-bytes) · [Inspect the RTL](rtl/) · [Original testbench](sim/uart_top_tb.v)
 
-sim/
-- uart_top_tb.v
+![Vivado simulation waveform showing UART loopback](waveform.png.png)
 
-## Features
+## Follow one byte
 
-- UART Transmission
-- UART Reception
-- Baud Rate Generator
-- Simulation Verified
+```mermaid
+flowchart LR
+    W["Write 0x56"] --> T["TX state machine"]
+    T -->|"Serial TX"| R["RX sampler"]
+    R --> D["Read 0x56"]
+    B["Baud generator"] -->|"1×"| T
+    B -->|"16×"| R
+```
 
-## Simulation Waveform
+For `0x56`, the data bits leave the transmitter in the order **0 1 1 0 1 0 1 0**. The start bit pulls the line low. The stop bit returns it high.
 
-![Waveform](waveform.png.png)
+| Source | What to trace in a waveform |
+|---|---|
+| [uart_top.v](rtl/uart_top.v) | Internal `tx` wire connects transmitter and receiver. |
+| [baudrate_gen.v](rtl/baudrate_gen.v) | Separate clock enables share one system clock. |
+| [transmitter_tx.v](rtl/transmitter_tx.v) | Pulse `wr_en` for one cycle while idle. Watch `busy` and `bitpos`. |
+| [receiver_rx.v](rtl/receiver_rx.v) | The receiver samples each bit at count 7 and accepts a high stop bit. Pulse `rdy_clr` after reading. |
 
-## RTL Schematic
+## Verify all 256 bytes
 
-![Schematic](schematic.png.png)
+With Icarus Verilog installed, run from the repository root.
 
-## Tools Used
+```sh
+iverilog -g2012 -s loopback_sweep -o uart_sim rtl/*.v sim/loopback_sweep.sv
+vvp uart_sim
+```
 
-- Verilog HDL
-- Xilinx Vivado 2018.2
+[The self-checking test](sim/loopback_sweep.sv) compares every byte from `00` to `FF`, checks the handshake and fails on timeout. The expected final message is `PASS: 256 bytes, busy and ready handshakes`.
 
-## Module Description
+In Vivado, add the four Verilog files as design sources. Set `uart_top` as design top and `loopback_sweep` as simulation top. Run all. For the original two-byte trace, select `uart_top_tb` instead and look for `40` and `56`.
 
-### baudrate_gen
-Generates the baud rate clock used for UART transmission and reception.
+## Timing and hardware scope
 
-### transmitter_tx
-Serializes parallel data and transmits it over the UART TX line.
+The committed parameters are **160 / 10**. They produce a TX enable every 16 clocks and an RX enable every clock. The testbench clock period is 10 ns. These are accelerated simulation settings.
 
-### receiver_rx
-Receives serial UART data and reconstructs the original parallel data.
+For a board build, set the actual input frequency and baud parameters. Check the integer divider error for both enables. The included top has no external RX or TX port. A physical serial demo needs an I/O wrapper, input synchronization and board-specific constraints. Internal loopback alone cannot test clock mismatch between independent endpoints.
 
-### uart_top
-Top-level module integrating baud rate generator, transmitter, and receiver.
+<details><summary>Vivado RTL schematic</summary>
 
-### uart_top_tb
-Testbench used to verify UART functionality through simulation.
+![Elaborated RTL](schematic.png.png)
+
+</details>

@@ -1,5 +1,7 @@
 # UART on FPGA · Verilog loopback
 
+[![Loopback](https://github.com/Hari-Priyan08/UART-Communication-Protocol/actions/workflows/loopback.yml/badge.svg)](https://github.com/Hari-Priyan08/UART-Communication-Protocol/actions/workflows/loopback.yml)
+
 **Arty S7-50 project** &nbsp; / &nbsp; Vivado 2018.2 &nbsp; / &nbsp; 8 data bits · no parity · 1 stop bit
 
 What happens between a parallel write and a received byte? This design serializes the input, feeds the TX signal straight back into the receiver and raises `rdy` when the byte is available.
@@ -37,7 +39,7 @@ iverilog -g2012 -s loopback_sweep -o uart_sim rtl/*.v sim/loopback_sweep.sv
 vvp uart_sim
 ```
 
-[The self-checking test](sim/loopback_sweep.sv) compares every byte from `00` to `FF`, checks the handshake and fails on timeout. The expected final message is `PASS: 256 bytes, busy and ready handshakes`.
+[The self-checking test](sim/loopback_sweep.sv) compares every byte from `00` to `FF`, checks the handshake and fails on timeout. [The first CI run](https://github.com/Hari-Priyan08/UART-Communication-Protocol/actions/runs/50470996807) completed with `PASS: 256 bytes, busy and ready handshakes`.
 
 In Vivado, add the four Verilog files as design sources. Set `uart_top` as design top and `loopback_sweep` as simulation top. Run all. For the original two-byte trace, select `uart_top_tb` instead and look for `40` and `56`.
 
